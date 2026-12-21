@@ -2,14 +2,79 @@
 
 **Question.** Does a short Cat3 instruction improve calculation review for this model? A is the ordinary v4 prompt. B prepends the exact instruction in [First experiment](README.md#first-experiment). Both request identical JSON. This measures the prompt intervention only. There is no agent team or repair step.
 
+## Automated hosted run on Windows
+
+Use Python 3.10+ and Git. The launcher uses the standard library. Run these commands in PowerShell or a VS Code PowerShell terminal. To clone for the first time, run `git clone https://github.com/mipa509/AI-testing.git` and enter the new AI-testing directory. For an existing checkout start at the repository root. Once the launcher is merged, update main with `git pull --ff-only origin main`. Keep local edits separate.
+
+```powershell
+Set-Location .\benchmarks\v4
+py -m unittest -v
+git rev-parse HEAD
+$Runs = Join-Path $HOME "AI-Evaluations"
+```
+
+Stop if tests fail. Keep the results outside the repository in a private folder. Use a fresh name per model and configuration. The dry run creates both prompts and a manifest without contacting a model. Each execution sends the public prompt text only, with no supplied tools or earlier answers. The launcher never pushes results to GitHub. Avoid running two copies against the same directory.
+
+### Claude Code including Sonnet
+
+Check `claude --version` and sign in first. Use an exact model ID from your account for repeatability. The example uses the moving sonnet alias. Check the resolved ID in comparison.csv after A1. If aliases resolve inconsistently, discard the comparison and start a fresh folder with a pinned ID. The launcher uses print mode with safe mode, no built-in tools, strict MCP settings, a temporary working directory and no session persistence. Record managed settings or overrides that remain in force.
+
+```powershell
+$Model = "sonnet"
+$Out = Join-Path $Runs "sonnet-01"
+py hosted.py claude $Model "$Out"
+py hosted.py claude $Model "$Out" --execute --first
+Import-Csv "$Out\comparison.csv" | Format-Table run,status,strict,resolved,wall_s
+py hosted.py claude $Model "$Out" --execute
+```
+
+The first paid step runs A1 only. The last command skips A1 if recorded and completes the series. To launch a full series directly use just the last command after defining the variables.
+
+### GPT via the OpenAI Responses API
+
+Use an API-enabled model ID and a project with billing. This route uses API credentials, independently of any ChatGPT or Codex subscription. It does not invoke Codex CLI. Keep the key out of source, prompt files and shell history. If OPENAI_API_KEY is unset the example prompts for it without echo and removes the temporary variable after use. Set your spend controls before executing. The launcher makes at most six requests, with no dollar cap. The API request sets store=false and uses provider defaults for reasoning and output limits.
+
+```powershell
+$Model = Read-Host "Exact GPT model ID"
+$Out = Join-Path $Runs "gpt-01"
+py hosted.py openai $Model "$Out"
+$TemporaryKey = -not $env:OPENAI_API_KEY
+try {
+    if ($TemporaryKey) {
+        $Secret = Read-Host "OpenAI API key" -AsSecureString
+        $env:OPENAI_API_KEY = [System.Net.NetworkCredential]::new("", $Secret).Password
+    }
+    py hosted.py openai $Model "$Out" --execute
+} finally {
+    if ($TemporaryKey) { Remove-Item Env:OPENAI_API_KEY -ErrorAction SilentlyContinue }
+}
+```
+
+### Read the results
+
+```powershell
+Get-Content "$Out\report.md" -Encoding UTF8
+Import-Csv "$Out\comparison.csv" | Format-Table run,status,strict,detected,misses,false_alarms,wall_s,resolved
+```
+
+- **report.md** shows completion, strict passes on complete reports, median elapsed time and reported dollar totals by A/B condition. **comparison.csv** joins scores, timing, reported token fields and model metadata. Token accounting varies across providers. Missing cost is unknown. Use billing records for actual charges.
+- **summary.csv** and **RUN.score.json** use the existing scorer. Replace RUN with A1, B1, B2, A2, A3 or B3. **RUN.json** preserves final answer text. **RUN.raw.json** is the provider envelope. Keep envelopes, local logs and identifiers private. Inspect discrepancies before sharing.
+- Record CLI version, account settings and any unavailable controls alongside the run. Review changes in resolved model IDs before aggregation. The coordinator stores benchmark hashes and commit in manifest.json. The manual log.csv below is only for the manual route.
+- Rerun the same command after a clean stop between requests. Recorded attempts, including malformed answers, are preserved. A transport failure, refused response or interrupted request leaves a marker and stops the series to prevent duplicate billing. Inspect available artifacts, record the failure and use a new folder for a new series. Never stitch together the best responses. For scoring only use `py experiment.py score "$Out"`.
+- Compare only complete paired series using the decision rule below. This tests the two prompt variants. Running the modular engineering review requires a separate protocol.
+
+Provider references are the [Claude Code CLI](https://code.claude.com/docs/en/cli-reference) and [OpenAI Responses API](https://developers.openai.com/api/docs/guides/migrate-to-responses).
+
+## Manual alternative
+
 ## 1. Prepare once on the evaluator machine
 
 Use Python 3.10+ and Git. Commands below work in PowerShell or a shell with Python available as `python`. Substitute `python3` if needed. No packages, credentials or provider SDKs are required. The helper does not call models.
 
-From a new working directory while PR #10 is open, run
+From a new working directory run
 
 ```sh
-git clone --branch feat/v4-objective-review-25 https://github.com/mipa509/AI-testing.git
+git clone https://github.com/mipa509/AI-testing.git
 cd AI-testing/benchmarks/v4
 git rev-parse HEAD
 python -m unittest -v
@@ -17,7 +82,7 @@ python experiment.py prepare ../../../runs/opus-01
 python experiment.py prepare ../../../runs/qwen-01
 ```
 
-After merge use main with the same commands, omitting the clone branch option. For an existing checkout, switch to the revision containing experiment.py and start in benchmarks/v4. Use the same clean commit for both models. Stop if tests fail. Each prepare command requires a fresh folder and writes A.txt, B.txt and log.csv outside the checkout. Use a private, unsynced location for all responses.
+For an existing checkout, switch to the revision containing experiment.py and start in benchmarks/v4. Use the same clean commit for both models. Stop if tests fail. Each prepare command requires a fresh folder and writes A.txt, B.txt and log.csv outside the checkout. Use a private, unsynced location for all responses.
 
 ## 2. Freeze settings before you run
 
