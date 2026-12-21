@@ -4,9 +4,9 @@
 
 **Answer key for readers.** Keep this guide outside model sessions. Each case asks the reviewer to locate the earliest incorrect assignment, calculate two required values independently and predict what the implementation returns. A correct control has no defective line.
 
-The two value columns describe the test itself. They are not model answers. Inputs use the original symbols. Values are rounded for display only. Each row of the overview counts strict passes in complete reports, with the same 25 tasks repeated across all runs.
+The two value columns describe the test itself. They are not model answers. Inputs use the original symbols. Values are rounded for display only. Sonnet 5.5, GPT-6.2 Sol (high requested) and Opus each passed every task on all six runs and share the first column. Luna has aggregate results only. Each row of the overview counts strict passes in complete reports, with the same 25 tasks repeated across all runs.
 
-| Case | Engineering task | Opus | Qwen 002 | Thinking off | Extended |
+| Case | Engineering task | Opus / Sonnet / Sol | Qwen 002 | Thinking off | Extended |
 |---|---|---:|---:|---:|---:|
 | [R01](#r01) | Pad width | 6/6 | 5/5 | 0/6 | 6/6 |
 | [R02](#r02) | Pad pressure | 6/6 | 5/5 | 0/6 | 6/6 |
