@@ -71,3 +71,39 @@ class HostedTests(unittest.TestCase):
                 dict(role='assistant',type='message',content=[dict(type='refusal')])])]:
             with self.assertRaises(ValueError):
                 hosted.extract('openai',raw)
+
+
+class CodexTests(unittest.TestCase):
+    def test_api_auth_blocked(self):
+        with patch('hosted.shutil.which',return_value='codex'), patch('hosted.subprocess.run') as cli:
+            cli.return_value = hosted.subprocess.CompletedProcess([],0,'','Logged in using an API key')
+            with self.assertRaises(SystemExit):
+                hosted.check_chatgpt()
+            self.assertEqual(cli.call_count,1)
+
+    def test_subscription_and_no_key_inheritance(self):
+        events = [dict(type='thread.started'),
+                  dict(type='item.completed', item=dict(type='agent_message',text='intermediate')),
+                  dict(type='item.completed', item=dict(type='agent_message',text=json.dumps(KEY))),
+                  dict(type='turn.completed', usage=dict(input_tokens=42,output_tokens=28))]
+        with patch.dict(os.environ,OPENAI_API_KEY='fake',CODEX_API_KEY='fake'), \
+             patch('hosted.shutil.which',return_value='codex'),patch('hosted.subprocess.run') as cli:
+            cli.side_effect = [hosted.subprocess.CompletedProcess([],0,'','Logged in using ChatGPT'),
+                               hosted.subprocess.CompletedProcess([],0,'\n'.join(map(json.dumps,events)),'')]
+            hosted.check_chatgpt()
+            raw = json.loads(hosted.request('codex','test-model','example'))
+            text,resolved,cost = hosted.extract('codex',raw)
+            self.assertEqual(json.loads(text),KEY)
+            self.assertEqual(raw['usage']['input_tokens'],42)
+            self.assertIsNone(resolved)
+            self.assertIsNone(cost)
+            for call in cli.call_args_list:
+                for key in ('OPENAI_API_KEY','CODEX_API_KEY'):
+                    self.assertNotIn(key,call.kwargs['env'])
+            self.assertIn('forced_login_method="chatgpt"',cli.call_args.args[0])
+            self.assertEqual(cli.call_args.kwargs['input'],'example')
+
+    def test_exclude_actions_and_failures(self):
+        for event in [dict(type='turn.failed'),dict(type='item.started',item=dict(type='command_execution'))]:
+            with self.assertRaises(ValueError):
+                hosted.extract('codex',dict(events=[event,dict(type='turn.completed')]))
