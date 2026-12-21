@@ -52,6 +52,20 @@ The dry run prepares local prompts. Execution checks ChatGPT sign-in, removes AP
 
 Each prompt goes to a new ephemeral Codex process via stdin in a temporary directory, with user config ignored, shell and web search disabled and a read-only sandbox. Managed settings can still apply. The adapter rejects reported tool actions. If the installed CLI lacks required flags or rejects a model, inspect the failure before starting another series. Record CLI version and selected model. Expect blank resolved model or cost fields when Codex omits them. Do not equate missing prices with zero. Raw JSON includes local CLI events. Keep those files private. Compare deployed configurations because CLI system instructions and reasoning defaults can differ.
 
+#### Pin reasoning effort for a comparison
+
+The launcher ignores interactive user configuration. To request high reasoning effort on each of the six calls, run this from benchmarks/v4 after checking your model access. The first command prepares the prompts without calling Codex. The second runs the series.
+
+```powershell
+$Out = Join-Path $HOME "AI-Evaluations\gpt-6.2-sol-high-01"
+py hosted.py codex gpt-6.2-sol "$Out" --effort high
+py hosted.py codex gpt-6.2-sol "$Out" --effort high --execute
+Get-Content "$Out\report.md" -Encoding UTF8
+Import-Csv "$Out\comparison.csv" | Format-Table run,status,strict,detected,misses,false_alarms,requested_effort,wall_s
+```
+
+Codex only. Choose low, medium, high or xhigh where supported by your model, or omit the option to use the CLI default. Each call receives the selected model_reasoning_effort override. The manifest, per-run metadata, report and CSV identify the requested setting. This does not independently confirm provider execution settings. Keep the same flag when resuming. Use a fresh folder when changing effort or benchmark revision. Leave historical runs with unknown effort labelled as default or unknown.
+
 ### Optional GPT via the OpenAI Responses API
 
 Use an API-enabled model ID and a project with billing. This route uses API credentials, independently of any ChatGPT or Codex subscription. It does not invoke Codex CLI. Keep the key out of source, prompt files and shell history. If OPENAI_API_KEY is unset the example prompts for it without echo and removes the temporary variable after use. Set your spend controls before executing. The launcher makes at most six requests, with no dollar cap. The API request sets store=false and uses provider defaults for reasoning and output limits.
