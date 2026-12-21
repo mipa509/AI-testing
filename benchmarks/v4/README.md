@@ -1,5 +1,7 @@
 # V4 · Structural calculation review
 
+[Run a hosted or local model](RUNBOOK.md) · [V4–V7 evaluation plan](../EVALUATION_PLAN.md)
+
 Can a reviewer find the first incorrect assignment, reproduce what the code does and independently calculate what it should do? Each of 25 short cases supplies its own contract and two probes. This isolates a skill from the v2 repo review and v3 calculation work. Keep historical judge scores separate. No model results have been collected for this round.
 
 | Cases | Scope |
