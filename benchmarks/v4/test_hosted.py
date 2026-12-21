@@ -1,3 +1,4 @@
+import sys
 import contextlib
 import csv
 import io
@@ -107,3 +108,54 @@ class CodexTests(unittest.TestCase):
         for event in [dict(type='turn.failed'),dict(type='item.started',item=dict(type='command_execution'))]:
             with self.assertRaises(ValueError):
                 hosted.extract('codex',dict(events=[event,dict(type='turn.completed')]))
+
+
+class ReasoningEffortTests(unittest.TestCase):
+    def test_six_high_calls_and_locked_resume(self):
+        events = [dict(type='item.completed', item=dict(type='agent_message',text=json.dumps(KEY))),
+                  dict(type='turn.completed', usage=dict(input_tokens=42,output_tokens=28))]
+        reply = hosted.subprocess.CompletedProcess([],0,'\n'.join(map(json.dumps,events)),'')
+        real_run = hosted.subprocess.run
+        sent = []
+
+        def intercept(cmd, **kwargs):
+            if cmd[0] != 'fake-codex':
+                return real_run(cmd, **kwargs)
+            if cmd[1]=='login':
+                return hosted.subprocess.CompletedProcess([],0,'','Logged in using ChatGPT')
+            sent.append(cmd)
+            return reply
+
+        with tempfile.TemporaryDirectory() as tmp, patch('hosted.shutil.which',return_value='fake-codex'), \
+             patch('hosted.subprocess.run',side_effect=intercept), contextlib.redirect_stdout(io.StringIO()):
+            folder = Path(tmp)/'sol'
+            args = ('codex','gpt-6.2-sol',folder)
+            hosted.launch(*args,effort='high')
+            self.assertFalse(sent)
+            hosted.launch(*args,execute=True,first=True,effort='high')
+            for other in (None,'medium'):
+                with self.assertRaises(SystemExit):
+                    hosted.launch(*args,execute=True,effort=other)
+            self.assertEqual(len(sent),1)
+            hosted.launch(*args,execute=True,effort='high')
+            self.assertEqual(len(sent),6)
+            for cmd in sent:
+                self.assertEqual(cmd[-3:],['-c','model_reasoning_effort="high"','-'])
+            for filename in ('manifest.json','A1.meta.json','B3.meta.json'):
+                self.assertEqual(hosted.read(folder/filename)['requested_effort'],'high')
+            with (folder/'comparison.csv').open() as f:
+                self.assertEqual([r['requested_effort'] for r in csv.DictReader(f)],['high']*6)
+            self.assertIn('requested effort high',(folder/'report.md').read_text(encoding='utf-8'))
+
+    def test_no_silent_effort_on_other_providers(self):
+        for provider in ('claude','openai'):
+            with self.assertRaises(SystemExit):
+                hosted.launch(provider,'example',Path('unused'),effort='high')
+
+    def test_cli_dry_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)/'dry run'
+            hosted.subprocess.run([sys.executable,str(hosted.HERE/'hosted.py'),
+                                   'codex','gpt-6.2-sol',str(out),'--effort','high'],check=True)
+            self.assertEqual(hosted.read(out/'manifest.json')['requested_effort'],'high')
+            self.assertFalse((out/'A1.started.json').exists())
