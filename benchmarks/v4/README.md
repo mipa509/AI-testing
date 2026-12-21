@@ -14,7 +14,9 @@ Can a reviewer find the first incorrect assignment, reproduce what the code does
 
 ## Automated hosted runs
 
-Follow the [PowerShell runbook](RUNBOOK.md#automated-hosted-run-on-windows) to use Claude Code or the OpenAI API. From this directory, `py hosted.py claude sonnet "$HOME\AI-Evaluations\sonnet-01"` prepares a dry run. Add `--execute` to send up to six requests, save answers, score and generate report.md and comparison.csv. Only use an approved account with an appropriate usage allowance.
+Follow the [PowerShell runbook](RUNBOOK.md#automated-hosted-run-on-windows) to use Claude Code, Codex CLI with ChatGPT sign-in, or the OpenAI API. From this directory, `py hosted.py claude sonnet "$HOME\AI-Evaluations\sonnet-01"` prepares a dry run. Add `--execute` to send up to six requests, save answers, score and generate report.md and comparison.csv. Only use an approved account with an appropriate usage allowance.
+
+For GPT on a ChatGPT plan use `py hosted.py codex MODEL "$HOME\AI-Evaluations\codex-01" --execute` with an available model ID in place of MODEL. Check `codex login status` first. The separate `openai` option uses API billing.
 
 ## Manual runs from this directory
 
