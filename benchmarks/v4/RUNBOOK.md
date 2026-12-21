@@ -30,7 +30,29 @@ py hosted.py claude $Model "$Out" --execute
 
 The first paid step runs A1 only. The last command skips A1 if recorded and completes the series. To launch a full series directly use just the last command after defining the variables.
 
-### GPT via the OpenAI Responses API
+### GPT via Codex CLI with ChatGPT sign-in
+
+Use the `codex` provider for an existing ChatGPT plan. It uses Codex allowances and does not fall back to the separate API provider. Check [Codex authentication](https://developers.openai.com/codex/auth) and [non-interactive mode](https://developers.openai.com/codex/noninteractive). Use a current Codex CLI on PATH. If needed, run `codex login` and choose ChatGPT. Check the exact available model in the interactive CLI with `/model` and exit before starting. Use the same ID throughout.
+
+From benchmarks/v4 in PowerShell, run
+
+```powershell
+codex --version
+codex login status
+$Model = Read-Host "Exact Codex model ID"
+$Out = Join-Path $HOME "AI-Evaluations\codex-01"
+py hosted.py codex $Model "$Out"
+py hosted.py codex $Model "$Out" --execute --first
+Import-Csv "$Out\comparison.csv" | Format-Table run,status,strict,requested,resolved,wall_s
+py hosted.py codex $Model "$Out" --execute
+Get-Content "$Out\report.md" -Encoding UTF8
+```
+
+The dry run prepares local prompts. Execution checks ChatGPT sign-in, removes API key variables in the child process and requests ChatGPT-only authentication. Stop if login cannot be confirmed. The last execution skips recorded A1 and finishes the sequence. To run all six directly, omit the first-only command and its inspection. The provider name `openai` selects separate API billing.
+
+Each prompt goes to a new ephemeral Codex process via stdin in a temporary directory, with user config ignored, shell and web search disabled and a read-only sandbox. Managed settings can still apply. The adapter rejects reported tool actions. If the installed CLI lacks required flags or rejects a model, inspect the failure before starting another series. Record CLI version and selected model. Expect blank resolved model or cost fields when Codex omits them. Do not equate missing prices with zero. Raw JSON includes local CLI events. Keep those files private. Compare deployed configurations because CLI system instructions and reasoning defaults can differ.
+
+### Optional GPT via the OpenAI Responses API
 
 Use an API-enabled model ID and a project with billing. This route uses API credentials, independently of any ChatGPT or Codex subscription. It does not invoke Codex CLI. Keep the key out of source, prompt files and shell history. If OPENAI_API_KEY is unset the example prompts for it without echo and removes the temporary variable after use. Set your spend controls before executing. The launcher makes at most six requests, with no dollar cap. The API request sets store=false and uses provider defaults for reasoning and output limits.
 
