@@ -12,7 +12,11 @@ Can a reviewer find the first incorrect assignment, reproduce what the code does
 | R16–20 | Leading action, concurrent forces, member utilisation, rounding and margin |
 | R21–25 | Bar count, layers, coordinate conversion, schedule length and revision closure |
 
-## Run from this directory
+## Automated hosted runs
+
+Follow the [PowerShell runbook](RUNBOOK.md#automated-hosted-run-on-windows) to use Claude Code or the OpenAI API. From this directory, `py hosted.py claude sonnet "$HOME\AI-Evaluations\sonnet-01"` prepares a dry run. Add `--execute` to send up to six requests, save answers, score and generate report.md and comparison.csv. Only use an approved account with an appropriate usage allowance.
+
+## Manual runs from this directory
 
 Use Python 3.10+ and the standard library. Run these commands on the evaluator side.
 
