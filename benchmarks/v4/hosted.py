@@ -62,13 +62,15 @@ def check_chatgpt():
         raise SystemExit('ChatGPT sign-in unconfirmed. Check codex login status. No run started.')
 
 
-def codex_request(model, prompt):
+def codex_request(model, prompt, effort=None):
     exe, env = codex_command()
     with tempfile.TemporaryDirectory() as work:
         command = [exe, 'exec', '--model', model, '--json', '--ephemeral',
                    '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only',
                    '--disable', 'shell_tool', '--disable', 'unified_exec',
                    '-c', 'forced_login_method="chatgpt"', '-c', 'web_search="disabled"', '-']
+        if effort:
+            command[-1:-1] = ['-c', f'model_reasoning_effort="{effort}"']
         proc = subprocess.run(command, cwd=work, env=env, input=prompt, timeout=1200,
                               capture_output=True, encoding='utf-8')
     if proc.returncode:
@@ -97,9 +99,9 @@ def codex_answer(raw):
     return messages[-1], completed[0].get('model'), None
 
 
-def request(provider, model, prompt):
+def request(provider, model, prompt, effort=None):
     if provider == 'codex':
-        return codex_request(model, prompt)
+        return codex_request(model, prompt, effort)
     if provider == 'claude':
         command = [shutil.which('claude'), '-p', '--model', model, '--safe-mode',
                    '--tools', '', '--strict-mcp-config', '--disallowedTools', 'mcp__*',
@@ -142,7 +144,7 @@ def extract(provider, raw):
 def report(folder):
     collect(folder)
     fields = 'run status strict detected misses false_alarms wrong_line wrong_reference wrong_trace invalid_rows'
-    fields += ' provider requested resolved wall_s input_tokens output_tokens cache_read cache_write reasoning_tokens reported_usd'
+    fields += ' provider requested resolved requested_effort wall_s input_tokens output_tokens cache_read cache_write reasoning_tokens reported_usd'
     config = read(folder/'manifest.json')
     with (folder/'summary.csv').open(encoding='utf-8') as f:
         rows = list(csv.DictReader(f))
@@ -150,7 +152,8 @@ def report(folder):
         meta = folder/(row['run']+'.meta.json')
         data = read(meta) if meta.exists() else {}
         usage = data.get('usage') or {}
-        row.update(provider=config['provider'], requested=config['model'], resolved=data.get('resolved'),
+        row.update(requested_effort=config.get('requested_effort'),
+                   provider=config['provider'], requested=config['model'], resolved=data.get('resolved'),
                    wall_s=data.get('wall_s'), input_tokens=usage.get('input_tokens'),
                    output_tokens=usage.get('output_tokens'),
                    cache_read=usage.get('cached_input_tokens', usage.get('cache_read_input_tokens',(usage.get('input_tokens_details') or {}).get('cached_tokens'))),
@@ -162,7 +165,10 @@ def report(folder):
         writer = csv.DictWriter(f, fieldnames=fields.split())
         writer.writeheader()
         writer.writerows(rows)
-    lines = ['# V4 · '+config['model'], '', 'Strict scores count only complete reports. Time includes failed submissions with recorded timing.', '',
+    heading = '# V4 · ' + config['model']
+    if config.get('requested_effort'):
+        heading += ' · requested effort ' + config['requested_effort']
+    lines = [heading, '', 'Strict scores count only complete reports. Time includes failed submissions with recorded timing.', '',
              '| Prompt | Complete | Strict passes | Median wall time (s) | Reported USD |',
              '|---|---:|---:|---:|---:|']
     for letter in 'AB':
@@ -180,7 +186,12 @@ def report(folder):
     (folder/'report.md').write_text('\n'.join(lines)+'\n', encoding='utf-8')
 
 
-def launch(provider, model, folder, execute=False, first=False):
+EFFORTS = ('low', 'medium', 'high', 'xhigh')
+
+
+def launch(provider, model, folder, execute=False, first=False, effort=None):
+    if effort is not None and (provider != 'codex' or effort not in EFFORTS):
+        raise SystemExit('Choose a supported Codex effort level or omit --effort.')
     folder = folder.resolve()
     repo = next((p for p in HERE.parents if (p/'.git').exists()), HERE)
     if folder.is_relative_to(repo):
@@ -189,6 +200,8 @@ def launch(provider, model, folder, execute=False, first=False):
         raise SystemExit('Use a provider model ID, without spaces.')
     config = dict(provider=provider, model=model, commit=revision(),
                   files={f:sha(HERE/f) for f in ('experiment.py','review.py','cases.py','hosted.py')})
+    if provider == 'codex':
+        config['requested_effort'] = effort or 'default'
     with tempfile.TemporaryDirectory() as d:
         template = Path(d)/'prompts'
         prepare(template)
@@ -225,7 +238,7 @@ def launch(provider, model, folder, execute=False, first=False):
         write(marker, {'started_utc':datetime.now(timezone.utc).isoformat()})
         print('Requesting',label,flush=True)
         start = time.perf_counter()
-        envelope = request(provider, model, prompt)
+        envelope = request(provider, model, prompt, effort) if effort else request(provider, model, prompt)
         elapsed = round(time.perf_counter()-start,3)
         with (folder/(label+'.raw.json')).open('x', encoding='utf-8', newline='') as f:
             f.write(envelope)
@@ -233,7 +246,7 @@ def launch(provider, model, folder, execute=False, first=False):
         content, resolved, cost = extract(provider,raw)
         with answer.open('x', encoding='utf-8',newline='') as f:
             f.write(content)
-        write(meta, dict(resolved=resolved,wall_s=elapsed,reported_usd=cost,
+        write(meta, dict(requested_effort=config.get("requested_effort"), resolved=resolved,wall_s=elapsed,reported_usd=cost,
                          usage=raw.get('usage'),sha256=sha(answer)))
         report(folder)
     print('Review',folder/'report.md')
@@ -246,5 +259,6 @@ if __name__ == '__main__':
     parser.add_argument('folder',type=Path)
     parser.add_argument('--execute',action='store_true',help='Send up to six requests using the selected provider')
     parser.add_argument('--first',action='store_true',help='Limit to A1')
+    parser.add_argument('--effort', choices=EFFORTS, help='Codex only. Omit for the CLI default.')
     args=parser.parse_args()
-    launch(args.provider,args.model,args.folder,args.execute,args.first)
+    launch(args.provider,args.model,args.folder,args.execute,args.first,args.effort)
