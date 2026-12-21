@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="438" viewBox="0 0 1040 438" role="img"><title>Strict passes delivered out of 150 attempts and median time per report</title><rect width="1040" height="438" fill="#f3f6f7"/><g font-family="Arial, sans-serif" fill="#142e41">
+<text x="30" y="46" font-size="29" font-weight="700">How many correct reviews came back?</text>
+<text x="30" y="80" font-size="18" font-weight="400">Six requests per configuration, each covering the same 25 calculations.</text>
+<text x="30" y="130" font-size="17" font-weight="700">Configuration</text>
+<text x="274" y="130" font-size="17" font-weight="700">Strict passes delivered</text>
+<text x="717" y="130" font-size="17" font-weight="700">Complete</text>
+<text x="852" y="130" font-size="17" font-weight="700">Median time</text>
+<text x="30" y="177" font-size="18" font-weight="600">Opus 5.5</text>
+<rect x="274" y="160" width="320.00" height="20" rx="3" fill="#dbe3e7"/>
+<rect x="274" y="160" width="320.00" height="20" rx="3" fill="#355b92"/>
+<text x="609" y="177" font-size="17" font-weight="700">150/150</text>
+<text x="745" y="177" font-size="17" font-weight="400">6/6</text>
+<text x="871" y="177" font-size="17" font-weight="400">21.8 s</text>
+<text x="30" y="231" font-size="18" font-weight="600">Qwen · standard limits</text>
+<rect x="274" y="214" width="320.00" height="20" rx="3" fill="#dbe3e7"/>
+<rect x="274" y="214" width="266.67" height="20" rx="3" fill="#107c72"/>
+<text x="609" y="231" font-size="17" font-weight="700">125/150</text>
+<text x="745" y="231" font-size="17" font-weight="400">5/6</text>
+<text x="871" y="231" font-size="17" font-weight="400">188.1 s</text>
+<text x="30" y="285" font-size="18" font-weight="600">Qwen · thinking off</text>
+<rect x="274" y="268" width="320.00" height="20" rx="3" fill="#dbe3e7"/>
+<rect x="274" y="268" width="85.33" height="20" rx="3" fill="#bf5827"/>
+<text x="609" y="285" font-size="17" font-weight="700">40/150</text>
+<text x="745" y="285" font-size="17" font-weight="400">6/6</text>
+<text x="871" y="285" font-size="17" font-weight="400">17.7 s</text>
+<text x="30" y="339" font-size="18" font-weight="600">Qwen · extended limits</text>
+<rect x="274" y="322" width="320.00" height="20" rx="3" fill="#dbe3e7"/>
+<rect x="274" y="322" width="317.87" height="20" rx="3" fill="#107c72"/>
+<text x="609" y="339" font-size="17" font-weight="700">149/150</text>
+<text x="745" y="339" font-size="17" font-weight="400">6/6</text>
+<text x="871" y="339" font-size="17" font-weight="400">165.6 s</text>
+<text x="30" y="392" font-size="17" font-weight="400">One standard-limit Qwen request returned no answer. Its 25 cases count as undelivered.</text>
+<text x="30" y="416" font-size="16" font-weight="400">Time includes loading. Qwen ran locally. Opus used Claude Code.</text>
+</g></svg>
