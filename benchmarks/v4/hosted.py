@@ -40,7 +40,66 @@ def revision():
         return 'unknown'
 
 
+def codex_command():
+    exe = shutil.which('codex')
+    if not exe:
+        raise SystemExit('Install Codex CLI, run codex login and choose ChatGPT.')
+    env = os.environ.copy()
+    for key in ('OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL',
+                'OPENAI_API_BASE', 'OPENAI_ACCESS_TOKEN', 'CODEX_ACCESS_TOKEN'):
+        env.pop(key, None)
+    return exe, env
+
+
+def check_chatgpt():
+    exe, env = codex_command()
+    with tempfile.TemporaryDirectory() as work:
+        status = subprocess.run([exe, 'login', 'status'], cwd=work, env=env,
+                                capture_output=True, encoding='utf-8', timeout=30)
+    text = (status.stdout + '\n' + status.stderr).lower()
+    if (status.returncode or not re.search(r'logged in (using|with) chatgpt\b', text)
+            or re.search(r'api[ _-]?key|access token', text)):
+        raise SystemExit('ChatGPT sign-in unconfirmed. Check codex login status. No run started.')
+
+
+def codex_request(model, prompt):
+    exe, env = codex_command()
+    with tempfile.TemporaryDirectory() as work:
+        command = [exe, 'exec', '--model', model, '--json', '--ephemeral',
+                   '--ignore-user-config', '--skip-git-repo-check', '--sandbox', 'read-only',
+                   '--disable', 'shell_tool', '--disable', 'unified_exec',
+                   '-c', 'forced_login_method="chatgpt"', '-c', 'web_search="disabled"', '-']
+        proc = subprocess.run(command, cwd=work, env=env, input=prompt, timeout=1200,
+                              capture_output=True, encoding='utf-8')
+    if proc.returncode:
+        raise RuntimeError(f'Codex exited {proc.returncode}. Check version, model, login and usage limits.')
+    events = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+    return json.dumps({'events': events, 'usage': next(
+        (e.get('usage') for e in events if e.get('type') == 'turn.completed'), {})})
+
+
+def codex_answer(raw):
+    events = raw['events']
+    completed = [e for e in events if e.get('type') == 'turn.completed']
+    if len(completed) != 1 or any(e.get('type') in ('error','turn.failed') for e in events):
+        raise ValueError('Expected a single successful Codex turn. Inspect the event log.')
+    messages = []
+    for event in events:
+        if not event.get('type','').startswith('item.'):
+            continue
+        item = event['item']
+        if item['type'] not in ('agent_message','reasoning'):
+            raise ValueError('Unexpected Codex action. Exclude this attempt and inspect the event log.')
+        if event['type'] == 'item.completed' and item['type'] == 'agent_message':
+            messages.append(item['text'])
+    if not messages:
+        raise ValueError('No final Codex answer.')
+    return messages[-1], completed[0].get('model'), None
+
+
 def request(provider, model, prompt):
+    if provider == 'codex':
+        return codex_request(model, prompt)
     if provider == 'claude':
         command = [shutil.which('claude'), '-p', '--model', model, '--safe-mode',
                    '--tools', '', '--strict-mcp-config', '--disallowedTools', 'mcp__*',
@@ -65,6 +124,8 @@ def request(provider, model, prompt):
 
 
 def extract(provider, raw):
+    if provider == 'codex':
+        return codex_answer(raw)
     if provider == 'claude':
         if raw.get('is_error') or not isinstance(raw.get('result'), str):
             raise ValueError('Claude reported an error or missing answer. Inspect raw output.')
@@ -92,7 +153,7 @@ def report(folder):
         row.update(provider=config['provider'], requested=config['model'], resolved=data.get('resolved'),
                    wall_s=data.get('wall_s'), input_tokens=usage.get('input_tokens'),
                    output_tokens=usage.get('output_tokens'),
-                   cache_read=usage.get('cache_read_input_tokens',(usage.get('input_tokens_details') or {}).get('cached_tokens')),
+                   cache_read=usage.get('cached_input_tokens', usage.get('cache_read_input_tokens',(usage.get('input_tokens_details') or {}).get('cached_tokens'))),
                    cache_write=usage.get('cache_creation_input_tokens'),
                    reasoning_tokens=(usage.get('output_tokens_details') or {}).get('reasoning_tokens',
                                    (usage.get('output_tokens_details') or {}).get('thinking_tokens')),
@@ -145,6 +206,8 @@ def launch(provider, model, folder, execute=False, first=False):
     if not execute:
         print('Dry run. Prompts prepared. No requests sent.')
         return
+    if provider == 'codex':
+        check_chatgpt()
     if provider=='openai' and not os.environ.get('OPENAI_API_KEY'):
         raise SystemExit('Set OPENAI_API_KEY in this session first.')
     if provider=='claude' and not shutil.which('claude'):
@@ -178,10 +241,10 @@ def launch(provider, model, folder, execute=False, first=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('provider',choices=['claude','openai'])
+    parser.add_argument('provider',choices=['claude','codex','openai'])
     parser.add_argument('model')
     parser.add_argument('folder',type=Path)
-    parser.add_argument('--execute',action='store_true',help='Send up to six billable requests')
+    parser.add_argument('--execute',action='store_true',help='Send up to six requests using the selected provider')
     parser.add_argument('--first',action='store_true',help='Limit to A1')
     args=parser.parse_args()
     launch(args.provider,args.model,args.folder,args.execute,args.first)
